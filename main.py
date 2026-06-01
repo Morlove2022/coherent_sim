@@ -2,7 +2,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.signal import upfirdn, welch
 
-from tx.mapper import pm_qpsk
+from tx.mapper import pm_qpsk, qpsk_mapper
 from tx.rrc import rrc
 from channel.awgn import add_awgn
 
@@ -12,7 +12,11 @@ BETA = 0.01
 SPAN = 64
 RS = 90e9
 
-sx, sy = pm_qpsk(NSYM)
+# --- Generate bits and map to QPSK symbols (keep bits for BER calculation)
+bits_x = np.random.randint(0, 2, 2*NSYM)
+bits_y = np.random.randint(0, 2, 2*NSYM)
+sx = qpsk_mapper(bits_x)
+sy = qpsk_mapper(bits_y)
 
 # Transmitted constellation plots (X and Y polarizations)
 plt.figure()
@@ -39,6 +43,24 @@ plt.figure()
 plt.scatter(rx_sym.real, rx_sym.imag, s=1)
 plt.title("Constellation")
 plt.grid()
+
+# --- BER calculation for X polarization (compare transmitted bits_x with recovered bits)
+n_sym_rx = len(rx_sym)
+n_comp = min(n_sym_rx, NSYM)
+if n_comp == 0:
+    print("Warning: no received symbols available for BER calculation")
+else:
+    rx_sym_trim = rx_sym[:n_comp]
+    # undo normalization used in mapper: symbols were divided by sqrt(2)
+    rx_scaled = rx_sym_trim * np.sqrt(2)
+    b0_hat = (rx_scaled.real > 0).astype(int)
+    b1_hat = (rx_scaled.imag > 0).astype(int)
+    bits_x_hat = np.empty(2*n_comp, dtype=int)
+    bits_x_hat[0::2] = b0_hat
+    bits_x_hat[1::2] = b1_hat
+    bits_x_tx = bits_x[:2*n_comp]
+    ber_x = np.mean(bits_x_hat != bits_x_tx)
+    print(f"BER (X-pol) over {n_comp} symbols: {ber_x:.6e}")
 
 fs = RS * SPS
 f, pxx = welch(tx_x, fs=fs, return_onesided=False, nperseg=8192)
