@@ -51,4 +51,16 @@ plt.title("PSD")
 plt.xlabel("Frequency (GHz)")
 plt.grid()
 
+# Received PSD (after matched filter and channel)
+nperseg_rx = min(8192, len(rx_x))
+f_rx, pxx_rx = welch(rx_x, fs=fs, return_onesided=False, nperseg=nperseg_rx)
+f_rx = np.fft.fftshift(f_rx)
+pxx_rx = np.fft.fftshift(pxx_rx)
+
+plt.figure()
+plt.plot(f_rx/1e9, 10*np.log10(pxx_rx))
+plt.title("Received PSD")
+plt.xlabel("Frequency (GHz)")
+plt.grid()
+
 plt.show()
