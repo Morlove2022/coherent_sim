@@ -14,6 +14,17 @@ RS = 90e9
 
 sx, sy = pm_qpsk(NSYM)
 
+# Transmitted constellation plots (X and Y polarizations)
+plt.figure()
+plt.scatter(sx.real, sx.imag, s=1)
+plt.title("Transmitted Constellation (X-pol)")
+plt.grid()
+
+plt.figure()
+plt.scatter(sy.real, sy.imag, s=1)
+plt.title("Transmitted Constellation (Y-pol)")
+plt.grid()
+
 h = rrc(BETA, SPAN, SPS)
 
 tx_x = upfirdn(h, sx, up=SPS)
