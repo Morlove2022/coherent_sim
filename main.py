@@ -4,7 +4,10 @@ from scipy.signal import upfirdn, welch
 
 from tx.mapper import qpsk_mapper
 from tx.rrc import rrc
-from channel.awgn import add_awgn
+from tx.prbs import prbs15  # PRBS 发生器，生成可复现的伪随机比特序列
+from tx.preemphasis import apply_preemphasis_freq  # 频域预均衡函数（逆 DAC 响应）
+from tx.dac import apply_dac_model  # 模拟 DAC 低通频响
+from channel.awgn import add_awgn  # 添加高斯白噪声
 
 NSYM = 100000
 SPS = 8
@@ -12,9 +15,9 @@ BETA = 0.01
 SPAN = 64
 RS = 90e9
 
-# --- Generate bits and map to QPSK symbols (keep bits for BER calculation)
-bits_x = np.random.randint(0, 2, 2*NSYM)
-bits_y = np.random.randint(0, 2, 2*NSYM)
+# --- Generate bits (PRBS) and map to QPSK symbols (keep bits for BER calculation)
+bits_x = prbs15(2*NSYM)
+bits_y = prbs15(2*NSYM)
 sx = qpsk_mapper(bits_x)
 sy = qpsk_mapper(bits_y)
 
@@ -31,13 +34,31 @@ plt.grid()
 
 h = rrc(BETA, SPAN, SPS)
 
+# sampling rate（采样率 = 符号率 * 每符号采样点）
+fs = RS * SPS
+
+# upsample and shape（升采样并做 RRC 成形）
 tx_x = upfirdn(h, sx, up=SPS)
+
+# apply TX pre-emphasis (inverse DAC) and DAC frequency response model
+# 这里先做频域预均衡（模拟 DSP 对 DAC 频响的补偿），随后再施加真实 DAC 的频响
+DAC_FC = 70e9
+DAC_ORDER = 1
+# 先把预均衡施加到基带时域信号上
+tx_x = apply_preemphasis_freq(tx_x, fs, fc=DAC_FC, order=DAC_ORDER)
+# 然后通过 DAC 模型（低通）恢复实际器件响应
+tx_x = apply_dac_model(tx_x, fs, fc=DAC_FC, order=DAC_ORDER)
+
+# add channel noise（最后再加噪声表示信道中的 AWGN）
 tx_x = add_awgn(tx_x, 25)
 
 rx_x = upfirdn(h, tx_x)
 
 # --- Process Y polarization through same TX/channel/RX chain so we can compute BER
 tx_y = upfirdn(h, sy, up=SPS)
+# 对 Y 偏振同样处理：预均衡 -> DAC 响应 -> 加噪声
+tx_y = apply_preemphasis_freq(tx_y, fs, fc=DAC_FC, order=DAC_ORDER)
+tx_y = apply_dac_model(tx_y, fs, fc=DAC_FC, order=DAC_ORDER)
 tx_y = add_awgn(tx_y, 25)
 
 rx_y = upfirdn(h, tx_y)
@@ -86,7 +107,6 @@ else:
     ber_y = np.mean(bits_y_hat != bits_y_tx)
     print(f"BER (Y-pol) over {n_comp_y} symbols: {ber_y:.6e}")
 
-fs = RS * SPS
 f, pxx = welch(tx_x, fs=fs, return_onesided=False, nperseg=8192)
 f = np.fft.fftshift(f)
 pxx = np.fft.fftshift(pxx)
