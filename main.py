@@ -7,6 +7,7 @@ from tx.rrc import rrc
 from tx.prbs import prbs15  # PRBS 发生器，生成可复现的伪随机比特序列
 from tx.preemphasis import apply_preemphasis_freq  # 频域预均衡函数（逆 DAC 响应）
 from tx.dac import apply_dac_model  # 模拟 DAC 低通频响
+from tx.iq_modulator import apply_iq_modulator  # IQ 调制器（可选，一般用于仿真光场）
 from channel.awgn import add_awgn  # 添加高斯白噪声
 
 NSYM = 100000
@@ -60,6 +61,16 @@ tx_y = upfirdn(h, sy, up=SPS)
 tx_y = apply_preemphasis_freq(tx_y, fs, fc=DAC_FC, order=DAC_ORDER)
 tx_y = apply_dac_model(tx_y, fs, fc=DAC_FC, order=DAC_ORDER)
 tx_y = add_awgn(tx_y, 25)
+
+# 可选：将基带上载为光场，加入相位噪声与频偏以进行更高保真仿真
+# 默认不开启；如果需要打开，请设置 USE_IQ_MOD = True 并配置参数
+USE_IQ_MOD = False
+if USE_IQ_MOD:
+    # 示例参数（用户可根据需求调整）
+    IQ_PARAMS = dict(f_offset=0.0, linewidth=100e3, iq_imbalance=None, seed=0)
+    # 将 X 偏振上载为光场（E_out_x），并返回 pre-upload 基带与相位序列
+    E_out_x, base_pre_x, phi_x = apply_iq_modulator(tx_x, fs, **IQ_PARAMS)
+    E_out_y, base_pre_y, phi_y = apply_iq_modulator(tx_y, fs, **IQ_PARAMS)
 
 rx_y = upfirdn(h, tx_y)
 
